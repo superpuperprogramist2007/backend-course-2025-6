@@ -115,6 +115,80 @@ app.get('/inventory/:id/photo', (req, res) => {
     res.status(404).send('File not found on disk');
   }
 });
+// 7. Реалізація PUT /inventory/:id
+// Опис: Оновлення імені або опису конкретної речі.
+app.put('/inventory/:id', (req, res) => {
+  const { id } = req.params;
+  const { inventory_name, description } = req.body;
+
+  // Шукаємо річ за ID
+  const item = inventory.find(i => i.id === id);
+
+  if (!item) {
+    return res.status(404).send('Item not found');
+  }
+
+  // Оновлюємо поля, якщо вони передані в запиті
+  if (inventory_name) item.name = inventory_name;
+  if (description) item.description = description;
+
+  res.json(item);
+});
+
+// 8. Реалізація PUT /inventory/:id/photo
+// Опис: Оновлення фото зображення конкретної речі.
+// Використовуємо upload.single('photo'), бо ми завантажуємо новий файл
+app.put('/inventory/:id/photo', upload.single('photo'), (req, res) => {
+  const { id } = req.params;
+  const item = inventory.find(i => i.id === id);
+
+  if (!item) {
+    return res.status(404).send('Item not found');
+  }
+
+  if (!req.file) {
+    return res.status(400).send('No file uploaded');
+  }
+
+  // (Опціонально) Тут можна було б видалити старе фото з диска,
+  // але для лабораторної достатньо просто оновити посилання.
+  
+  // Оновлюємо посилання на файл
+  item.photo = req.file.filename;
+
+  res.json({
+    message: 'Photo updated successfully',
+    photo: item.photo
+  });
+});
+
+// 9. Реалізація DELETE /inventory/:id
+// Опис: Видалення інвентаризованої речі зі списку.
+app.delete('/inventory/:id', (req, res) => {
+  const { id } = req.params;
+  
+  // Знаходимо індекс елемента в масиві
+  const index = inventory.findIndex(i => i.id === id);
+
+  if (index === -1) {
+    return res.status(404).send('Item not found');
+  }
+
+  // Видаляємо елемент з масиву
+  // splice(індекс, кількість елементів)
+  const deletedItem = inventory.splice(index, 1)[0];
+
+  // (Опціонально) Видаляємо файл фото з диска, щоб не засмічувати кеш
+  if (deletedItem.photo) {
+    const filePath = path.join(cachePath, deletedItem.photo);
+    fs.unlink(filePath, (err) => {
+      if (err) console.error(`Failed to delete file: ${filePath}`);
+    });
+  }
+
+  res.json({ message: `Item ${id} deleted successfully` });
+});
+
 
 app.listen(options.port, options.host, () => {
   console.log(`Сервер запущено на http://${options.host}:${options.port}`);
