@@ -4,10 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { v4: uuidv4 } = require('uuid');
+// Підключаємо бібліотеки для Swagger
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 
 const program = new Command();
 
-// Налаштування параметрів командного рядка
 program
   .requiredOption('-h, --host <host>', 'Адреса сервера')
   .requiredOption('-p, --port <port>', 'Порт сервера')
@@ -30,10 +32,32 @@ if (!fs.existsSync(cachePath)) {
 
 const app = express();
 
+// --- НАЛАШТУВАННЯ SWAGGER ---
+const swaggerOptions = {
+  definition: {
+    openapi: '3.0.0',
+    info: {
+      title: 'Inventory API',
+      version: '1.0.0',
+      description: 'API для сервісу інвентаризації (Лабораторна робота №6)',
+    },
+    servers: [
+      {
+        url: `http://${options.host}:${options.port}`,
+      },
+    ],
+  },
+  apis: [__filename], // Вказуємо, що документація знаходиться в цьому ж файлі
+};
+
+const swaggerDocs = swaggerJsdoc(swaggerOptions);
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs));
+
+// Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Налаштування Multer для збереження файлів
+// Налаштування Multer
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, cachePath);
@@ -50,7 +74,55 @@ const inventory = [];
 
 // --- API МАРШРУТИ ---
 
-// POST /register
+/**
+ * @swagger
+ * components:
+ * schemas:
+ * Item:
+ * type: object
+ * required:
+ * - id
+ * - name
+ * properties:
+ * id:
+ * type: string
+ * description: Унікальний ID речі
+ * name:
+ * type: string
+ * description: Назва речі
+ * description:
+ * type: string
+ * description: Опис речі
+ * photo:
+ * type: string
+ * description: Ім'я файлу фото
+ */
+
+/**
+ * @swagger
+ * /register:
+ * post:
+ * summary: Реєстрація нового пристрою
+ * description: Додає нову річ у систему з фото.
+ * requestBody:
+ * content:
+ * multipart/form-data:
+ * schema:
+ * type: object
+ * properties:
+ * inventory_name:
+ * type: string
+ * description:
+ * type: string
+ * photo:
+ * type: string
+ * format: binary
+ * responses:
+ * 201:
+ * description: Успішно створено
+ * 400:
+ * description: Не вказано ім'я
+ */
 app.post('/register', upload.single('photo'), (req, res) => {
   const { inventory_name, description } = req.body;
 
@@ -73,7 +145,21 @@ app.post('/register', upload.single('photo'), (req, res) => {
   });
 });
 
-// GET /inventory
+/**
+ * @swagger
+ * /inventory:
+ * get:
+ * summary: Отримання списку всіх речей
+ * responses:
+ * 200:
+ * description: Список речей
+ * content:
+ * application/json:
+ * schema:
+ * type: array
+ * items:
+ * $ref: '#/components/schemas/Item'
+ */
 app.get('/inventory', (req, res) => {
   const result = inventory.map(item => ({
     ...item,
@@ -82,7 +168,23 @@ app.get('/inventory', (req, res) => {
   res.json(result);
 });
 
-// GET /inventory/:id
+/**
+ * @swagger
+ * /inventory/{id}:
+ * get:
+ * summary: Отримання інформації про конкретну річ
+ * parameters:
+ * - in: path
+ * name: id
+ * required: true
+ * schema:
+ * type: string
+ * responses:
+ * 200:
+ * description: Інформація про річ
+ * 404:
+ * description: Річ не знайдено
+ */
 app.get('/inventory/:id', (req, res) => {
   const { id } = req.params;
   const item = inventory.find(i => i.id === id);
@@ -97,7 +199,23 @@ app.get('/inventory/:id', (req, res) => {
   });
 });
 
-// GET /inventory/:id/photo
+/**
+ * @swagger
+ * /inventory/{id}/photo:
+ * get:
+ * summary: Отримання фото зображення конкретної речі
+ * parameters:
+ * - in: path
+ * name: id
+ * required: true
+ * schema:
+ * type: string
+ * responses:
+ * 200:
+ * description: Зображення (image/jpeg)
+ * 404:
+ * description: Фото не знайдено
+ */
 app.get('/inventory/:id/photo', (req, res) => {
   const { id } = req.params;
   const item = inventory.find(i => i.id === id);
@@ -116,7 +234,33 @@ app.get('/inventory/:id/photo', (req, res) => {
   }
 });
 
-// PUT /inventory/:id
+/**
+ * @swagger
+ * /inventory/{id}:
+ * put:
+ * summary: Оновлення імені або опису
+ * parameters:
+ * - in: path
+ * name: id
+ * required: true
+ * schema:
+ * type: string
+ * requestBody:
+ * content:
+ * application/json:
+ * schema:
+ * type: object
+ * properties:
+ * inventory_name:
+ * type: string
+ * description:
+ * type: string
+ * responses:
+ * 200:
+ * description: Оновлено успішно
+ * 404:
+ * description: Річ не знайдено
+ */
 app.put('/inventory/:id', (req, res) => {
   const { id } = req.params;
   const { inventory_name, description } = req.body;
@@ -133,7 +277,32 @@ app.put('/inventory/:id', (req, res) => {
   res.json(item);
 });
 
-// PUT /inventory/:id/photo
+/**
+ * @swagger
+ * /inventory/{id}/photo:
+ * put:
+ * summary: Оновлення фото
+ * parameters:
+ * - in: path
+ * name: id
+ * required: true
+ * schema:
+ * type: string
+ * requestBody:
+ * content:
+ * multipart/form-data:
+ * schema:
+ * type: object
+ * properties:
+ * photo:
+ * type: string
+ * format: binary
+ * responses:
+ * 200:
+ * description: Фото оновлено
+ * 404:
+ * description: Річ не знайдено
+ */
 app.put('/inventory/:id/photo', upload.single('photo'), (req, res) => {
   const { id } = req.params;
   const item = inventory.find(i => i.id === id);
@@ -154,7 +323,23 @@ app.put('/inventory/:id/photo', upload.single('photo'), (req, res) => {
   });
 });
 
-// DELETE /inventory/:id
+/**
+ * @swagger
+ * /inventory/{id}:
+ * delete:
+ * summary: Видалення речі
+ * parameters:
+ * - in: path
+ * name: id
+ * required: true
+ * schema:
+ * type: string
+ * responses:
+ * 200:
+ * description: Видалено успішно
+ * 404:
+ * description: Річ не знайдено
+ */
 app.delete('/inventory/:id', (req, res) => {
   const { id } = req.params;
   const index = inventory.findIndex(i => i.id === id);
@@ -185,11 +370,15 @@ app.get('/SearchForm.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'SearchForm.html'));
 });
 
+// Функція-обробник пошуку
 const searchHandler = (req, res) => {
-  const id = req.body.id || req.query.id;
+  // Безпечна перевірка параметрів
+  const id = (req.body && req.body.id) || req.query.id;
   
-  // Підтримка різних імен параметрів для прапорця (для сумісності)
-  const has_photo = req.body.has_photo || req.query.has_photo || req.body.includePhoto || req.query.includePhoto;
+  const bodyHasPhoto = req.body && (req.body.has_photo || req.body.includePhoto);
+  const queryHasPhoto = req.query.has_photo || req.query.includePhoto;
+  
+  const has_photo = bodyHasPhoto || queryHasPhoto;
 
   if (!id) {
      return res.status(400).send('ID is required');
@@ -210,7 +399,26 @@ const searchHandler = (req, res) => {
   res.json(responseItem);
 };
 
-// Підтримка обох методів для пошуку
+/**
+ * @swagger
+ * /search:
+ * post:
+ * summary: Пошук речі (завдання)
+ * requestBody:
+ * content:
+ * application/x-www-form-urlencoded:
+ * schema:
+ * type: object
+ * properties:
+ * id:
+ * type: string
+ * has_photo:
+ * type: string
+ * description: 'on' щоб додати посилання на фото
+ * responses:
+ * 200:
+ * description: Знайдена річ
+ */
 app.post('/search', searchHandler);
 app.get('/search', searchHandler);
 
@@ -223,4 +431,5 @@ app.all('/search', (req, res) => {
 // Запуск сервера
 app.listen(options.port, options.host, () => {
   console.log(`Сервер запущено на http://${options.host}:${options.port}`);
+  console.log(`Документація доступна на http://${options.host}:${options.port}/docs`);
 });
